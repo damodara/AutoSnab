@@ -1,0 +1,45 @@
+
+version: '3.8'
+
+services:
+  app:
+    environment:
+      - DEBUG=true
+    volumes:
+      - ./app:/app/app
+      - ./migrations:/app/migrations
+      - ./tests:/app/tests
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  external_service:
+    environment:
+      - DEBUG=true
+    command: uvicorn main:app --host 0.0.0.0 --port 8001 --reload
+
+  tests:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cadastre_tests
+    depends_on:
+      - db
+      - external_service
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-cadastre_db}
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-postgres}
+      - EXTERNAL_SERVICE_URL=http://external_service:8001/result
+    volumes:
+      - ./app:/app/app
+      - ./migrations:/app/migrations
+      - ./tests:/app/tests
+    command: pytest tests/ -v
+    entrypoint: ["/bin/sh", "-c", "pytest tests/ -v"]
+    networks:
+      - app_network
+
+networks:
+  app_network:
+    driver: bridge
